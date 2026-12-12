@@ -4,6 +4,7 @@ import {
   parseFieldMappingAIResponse,
   parseJobDescriptionAIResponse,
 } from '../../src/ai/response-parser';
+import { callAIJSON } from '../../src/background/ai-client';
 import { callGeminiJSON, GeminiAPIError } from '../../src/background/gemini-client';
 import { saveAISettings } from '../../src/storage/settings-storage';
 
@@ -89,5 +90,67 @@ describe('AI Response Parser & Gemini Client', () => {
       code: 'RATE_LIMIT',
       status: 429,
     });
+  });
+
+  it('calls OpenAI ChatGPT endpoint when provider is openai', async () => {
+    await saveAISettings({
+      provider: 'openai',
+      openaiApiKey: 'sk-test-openai-key',
+      model: 'gpt-4o-mini',
+      aiConsentGranted: true,
+    });
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        choices: [{ message: { content: '{"status":"ok"}' } }],
+      }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await callAIJSON('Return {"status":"ok"}');
+    expect(res).toBe('{"status":"ok"}');
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.openai.com/v1/chat/completions',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer sk-test-openai-key',
+        }),
+      }),
+    );
+  });
+
+  it('calls Anthropic Claude endpoint when provider is anthropic', async () => {
+    await saveAISettings({
+      provider: 'anthropic',
+      anthropicApiKey: 'sk-ant-test-key',
+      model: 'claude-sonnet-4-20250514',
+      aiConsentGranted: true,
+    });
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        content: [{ type: 'text', text: '{"status":"ok"}' }],
+      }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await callAIJSON('Return {"status":"ok"}');
+    expect(res).toBe('{"status":"ok"}');
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.anthropic.com/v1/messages',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({
+          'x-api-key': 'sk-ant-test-key',
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true',
+        }),
+      }),
+    );
   });
 });

@@ -5,14 +5,14 @@ import {
   parseResumeWithAI,
 } from '../ai/answer-generator';
 import { ExtensionMessage } from '../shared/types';
-import { testGeminiConnection } from './gemini-client';
+import { testAIConnection } from './ai-client';
 import { logger } from '../utils/logger';
 
 export async function handleExtensionMessage(message: ExtensionMessage) {
   try {
     switch (message.type) {
       case 'AI_TEST_CONNECTION': {
-        const result = await testGeminiConnection();
+        const result = await testAIConnection();
         return { ok: true, data: result };
       }
       case 'AI_PARSE_RESUME': {

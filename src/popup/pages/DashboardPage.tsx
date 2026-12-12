@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { AISettings, CandidateProfile, JobDescription, ResumeRecord, ScanResult } from '../../shared/types';
 import { calculateProfileCompletion } from '../../shared/validators';
+import { hasConfiguredApiKey } from '../../storage/settings-storage';
 
 interface DashboardPageProps {
   profile: CandidateProfile;
@@ -42,7 +43,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   onClearFilled,
 }) => {
   const completion = calculateProfileCompletion(profile);
-  const hasApiKey = Boolean(settings.geminiApiKey);
+  const hasApiKey = hasConfiguredApiKey(settings);
 
   return (
     <div className="space-y-3">

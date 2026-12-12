@@ -1,5 +1,5 @@
 import { CandidateProfile, JobDescription } from '../shared/types';
-import { callGeminiJSON } from '../background/gemini-client';
+import { callAIJSON } from '../background/ai-client';
 import {
   buildCustomQuestionPrompt,
   buildJobDescriptionPrompt,
@@ -13,13 +13,13 @@ import {
 
 export async function parseResumeWithAI(rawText: string) {
   const prompt = buildResumeParsePrompt(rawText);
-  const raw = await callGeminiJSON(prompt, { requireConsent: true });
+  const raw = await callAIJSON(prompt, { requireConsent: true });
   return parseResumeAIResponse(raw);
 }
 
 export async function analyzeJobDescriptionWithAI(rawText: string): Promise<JobDescription> {
   const prompt = buildJobDescriptionPrompt(rawText);
-  const raw = await callGeminiJSON(prompt, { requireConsent: true });
+  const raw = await callAIJSON(prompt, { requireConsent: true });
   const parsed = parseJobDescriptionAIResponse(raw);
   return {
     ...parsed,
@@ -35,6 +35,6 @@ export async function generateCustomAnswersWithAI(
 ) {
   if (questions.length === 0) return [];
   const prompt = buildCustomQuestionPrompt(questions, profile, resumeText, jobDescription);
-  const raw = await callGeminiJSON(prompt, { requireConsent: true });
+  const raw = await callAIJSON(prompt, { requireConsent: true });
   return parseCustomAnswersAIResponse(raw);
 }

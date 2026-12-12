@@ -77,8 +77,13 @@ export interface ResumeRecord {
   updatedAt: string;
 }
 
+export type AIProvider = 'gemini' | 'openai' | 'anthropic';
+
 export interface AISettings {
+  provider: AIProvider;
   geminiApiKey: string;
+  openaiApiKey: string;
+  anthropicApiKey: string;
   model: string;
   aiConsentGranted: boolean;
   overwriteExistingFields: boolean;

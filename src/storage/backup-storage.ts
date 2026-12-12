@@ -76,7 +76,10 @@ const ResumeRecordSchema = z.object({
 });
 
 const AISettingsSchema = z.object({
+  provider: z.enum(['gemini', 'openai', 'anthropic']).default('gemini'),
   geminiApiKey: z.string().default(''),
+  openaiApiKey: z.string().default(''),
+  anthropicApiKey: z.string().default(''),
   model: z.string().default(DEFAULT_AI_SETTINGS.model),
   aiConsentGranted: z.boolean().default(false),
   overwriteExistingFields: z.boolean().default(false),
@@ -141,6 +144,8 @@ export async function exportAllData(includeApiKey = false): Promise<BackupBundle
   const safeSettings: AISettings = {
     ...settings,
     geminiApiKey: includeApiKey ? settings.geminiApiKey : '',
+    openaiApiKey: includeApiKey ? settings.openaiApiKey : '',
+    anthropicApiKey: includeApiKey ? settings.anthropicApiKey : '',
   };
 
   return {
@@ -179,7 +184,14 @@ export async function restoreAllData(
 
   const bundle = parsed.data;
   const currentSettings = await getAISettings();
-  const nextApiKey = bundle.settings.geminiApiKey.trim() || currentSettings.geminiApiKey;
+  const nextGeminiKey = bundle.settings.geminiApiKey.trim() || currentSettings.geminiApiKey;
+  const nextOpenaiKey = bundle.settings.openaiApiKey.trim() || currentSettings.openaiApiKey;
+  const nextAnthropicKey = bundle.settings.anthropicApiKey.trim() || currentSettings.anthropicApiKey;
+  const anyRestoredKey = Boolean(
+    bundle.settings.geminiApiKey.trim() ||
+      bundle.settings.openaiApiKey.trim() ||
+      bundle.settings.anthropicApiKey.trim(),
+  );
 
   if (mode === 'replace') {
     await saveCandidateProfile(bundle.profile as CandidateProfile);
@@ -187,7 +199,9 @@ export async function restoreAllData(
     await setActiveResumeId(bundle.activeResumeId);
     await saveAISettings({
       ...bundle.settings,
-      geminiApiKey: nextApiKey,
+      geminiApiKey: nextGeminiKey,
+      openaiApiKey: nextOpenaiKey,
+      anthropicApiKey: nextAnthropicKey,
     });
     await setStorageValue(STORAGE_KEYS.HISTORY, bundle.history as ApplicationHistoryEntry[]);
     await setStorageValue(STORAGE_KEYS.QA_MEMORY, bundle.learnedQAs as LearnedQAEntry[]);
@@ -195,7 +209,7 @@ export async function restoreAllData(
     return {
       resumesCount: bundle.resumes.length,
       historyCount: bundle.history.length,
-      apiKeyRestored: Boolean(bundle.settings.geminiApiKey.trim()),
+      apiKeyRestored: anyRestoredKey,
     };
   }
 
@@ -249,12 +263,14 @@ export async function restoreAllData(
 
   await saveAISettings({
     ...bundle.settings,
-    geminiApiKey: nextApiKey,
+    geminiApiKey: nextGeminiKey,
+    openaiApiKey: nextOpenaiKey,
+    anthropicApiKey: nextAnthropicKey,
   });
 
   return {
     resumesCount: mergedResumes.length,
     historyCount: mergedHistory.length,
-    apiKeyRestored: Boolean(bundle.settings.geminiApiKey.trim()),
+    apiKeyRestored: anyRestoredKey,
   };
 }
