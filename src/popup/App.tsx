@@ -34,8 +34,9 @@ import {
   getApplicationHistory,
 } from '../storage/history-storage';
 import { getLearnedQAs, saveMultipleLearnedQAs } from '../storage/qa-memory-storage';
+import { getPopupSession, savePopupSession } from '../storage/popup-session-storage';
 import { getProfileValueByKey, mapAllFieldsDeterministically } from '../content/field-mapper';
-import { sendToActiveTab, sendToBackground } from '../utils/extension-client';
+import { getActiveTab, sendToActiveTab, sendToBackground } from '../utils/extension-client';
 import { DashboardPage } from './pages/DashboardPage';
 import { ReviewPage } from './pages/ReviewPage';
 import { HistoryPage } from './pages/HistoryPage';
@@ -55,6 +56,9 @@ export const App: React.FC = () => {
   const [history, setHistory] = useState<ApplicationHistoryEntry[]>([]);
   const [learnedQAs, setLearnedQAs] = useState<LearnedQAEntry[]>([]);
   const [learnFromFill, setLearnFromFill] = useState(true);
+  const [activeTabId, setActiveTabId] = useState<number | null>(null);
+  const [activeTabUrl, setActiveTabUrl] = useState<string>('');
+  const [hydrated, setHydrated] = useState(false);
 
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
   const [mappings, setMappings] = useState<FieldMapping[]>([]);
@@ -63,23 +67,51 @@ export const App: React.FC = () => {
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const loadInitialState = async () => {
-    const [p, s, r, h, q] = await Promise.all([
+    const [p, s, r, h, q, activeTab] = await Promise.all([
       getCandidateProfile(),
       getAISettings(),
       getActiveResume(),
       getApplicationHistory(),
       getLearnedQAs(),
+      getActiveTab().catch(() => null),
     ]);
     setProfile(p);
     setSettings(s);
     setActiveResume(r);
     setHistory(h);
     setLearnedQAs(q);
+
+    if (activeTab?.id && activeTab.url) {
+      setActiveTabId(activeTab.id);
+      setActiveTabUrl(activeTab.url);
+      const cached = await getPopupSession(activeTab.id);
+      if (cached && cached.url === activeTab.url && cached.scanResult) {
+        setScanResult(cached.scanResult);
+        setMappings(cached.mappings);
+        setJobDescription(cached.jobDescription);
+        setTab((cached.activeTab as PopupTab) || 'dashboard');
+      }
+    }
+    setHydrated(true);
   };
 
   useEffect(() => {
     loadInitialState();
   }, []);
+
+  useEffect(() => {
+    if (!hydrated || activeTabId === null || !activeTabUrl) return;
+    savePopupSession(activeTabId, {
+      url: activeTabUrl,
+      activeTab: tab,
+      scanResult,
+      mappings,
+      jobDescription,
+      updatedAt: new Date().toISOString(),
+    }).catch(() => {
+      // Ignore session storage errors
+    });
+  }, [hydrated, activeTabId, activeTabUrl, tab, scanResult, mappings, jobDescription]);
 
   const handleScan = async () => {
     setBusyAction('scan');
