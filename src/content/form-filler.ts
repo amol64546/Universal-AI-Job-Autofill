@@ -3,6 +3,11 @@ import { escapeCss } from '../utils/dom-utils';
 import { getRegisteredElement, getRegisteredRadioGroup } from './dom-scanner';
 
 const filledByExtensionIds = new Set<string>();
+let extensionFilling = false;
+
+export function isExtensionFilling(): boolean {
+  return extensionFilling;
+}
 
 function setNativeValue(
   el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement,
@@ -227,6 +232,15 @@ async function fillCustomDropdown(
 }
 
 export async function executeFillInstructions(instructions: FillInstruction[]): Promise<FillReport> {
+  extensionFilling = true;
+  try {
+    return await runFillInstructions(instructions);
+  } finally {
+    extensionFilling = false;
+  }
+}
+
+async function runFillInstructions(instructions: FillInstruction[]): Promise<FillReport> {
   const results: FillFieldResult[] = [];
   let filledCount = 0;
   let skippedCount = 0;
@@ -526,7 +540,9 @@ export async function executeFillInstructions(instructions: FillInstruction[]): 
 }
 
 export function clearExtensionFilledFields(): number {
-  let cleared = 0;
+  extensionFilling = true;
+  try {
+    let cleared = 0;
   for (const fieldId of filledByExtensionIds) {
     const el = getRegisteredElement(fieldId);
     if (!el || !el.isConnected) continue;
@@ -560,8 +576,11 @@ export function clearExtensionFilledFields(): number {
       cleared++;
     }
   }
-  filledByExtensionIds.clear();
-  return cleared;
+    filledByExtensionIds.clear();
+    return cleared;
+  } finally {
+    extensionFilling = false;
+  }
 }
 
 export function highlightFieldOnPage(fieldId: string): boolean {

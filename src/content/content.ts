@@ -7,6 +7,7 @@ import {
 } from './form-filler';
 import { extractJobContextFromPage } from './job-description-extractor';
 import { FormMutationObserver } from './mutation-observer';
+import { createPageQALearner } from './page-qa-learner';
 
 function buildScanResult(): ScanResult {
   const fields = scanDocumentForms(document);
@@ -41,8 +42,11 @@ const mutationObserver = new FormMutationObserver(() => {
   }
 });
 
+const pageQALearner = createPageQALearner(document);
+
 if (typeof document !== 'undefined' && document.body) {
   mutationObserver.start(document.body);
+  pageQALearner.start();
 }
 
 chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendResponse) => {
