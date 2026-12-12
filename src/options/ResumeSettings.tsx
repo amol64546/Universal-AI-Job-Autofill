@@ -9,7 +9,7 @@ import {
   setActiveResumeId,
 } from '../storage/resume-storage';
 import { mergeProfileFromResume } from '../storage/profile-storage';
-import { extractProfileHeuristics, extractTextFromFile } from '../utils/resume-parser';
+import { extractProfileHeuristics, extractTextFromFile, fileToBase64 } from '../utils/resume-parser';
 import { sendToBackground } from '../utils/extension-client';
 
 interface ResumeSettingsProps {
@@ -45,7 +45,10 @@ export const ResumeSettings: React.FC<ResumeSettingsProps> = ({ onResumeChanged 
     setError(null);
     setMessage(null);
     try {
-      const { text, fileType } = await extractTextFromFile(file);
+      const [{ text, fileType }, encoded] = await Promise.all([
+        extractTextFromFile(file),
+        fileToBase64(file),
+      ]);
       if (!text) {
         throw new Error('Could not extract any readable text from this file.');
       }
@@ -56,6 +59,8 @@ export const ResumeSettings: React.FC<ResumeSettingsProps> = ({ onResumeChanged 
         category: category.trim() || 'General',
         fileName: file.name,
         fileType,
+        mimeType: encoded.mimeType,
+        fileBase64: encoded.base64,
         rawText: text,
         extractedProfile: heuristics,
         createdAt: new Date().toISOString(),

@@ -84,7 +84,7 @@ export function scanDocumentForms(rootDoc: Document = document): NormalizedField
 
   for (const root of roots) {
     const controls = root.querySelectorAll<HTMLElement>(
-      'input, textarea, select, [role="combobox"], [aria-haspopup="listbox"], [role="radiogroup"]',
+      'input, textarea, select, [role="combobox"], [aria-haspopup="listbox"], [role="radiogroup"], [contenteditable="true"]',
     );
 
     for (const el of Array.from(controls)) {
@@ -157,7 +157,7 @@ export function scanDocumentForms(rootDoc: Document = document): NormalizedField
           required: el.required || el.getAttribute('aria-required') === 'true',
           currentValue,
           options: [],
-          visible: isElementVisible(el),
+          visible: type === 'file' ? true : isElementVisible(el),
           disabled: el.disabled || el.readOnly,
           section: resolveFieldSection(el),
           surroundingText,
@@ -214,6 +214,67 @@ export function scanDocumentForms(rootDoc: Document = document): NormalizedField
           section: resolveFieldSection(el),
           surroundingText,
           isCustomQuestion: isCustomQuestionField('select', label, surroundingText),
+        });
+        continue;
+      }
+
+      // Custom ARIA radiogroup (e.g., div[role="radiogroup"] with [role="radio"])
+      if (el.getAttribute('role') === 'radiogroup' && !el.querySelector('input[type="radio"]')) {
+        const ariaRadios = Array.from(el.querySelectorAll<HTMLElement>('[role="radio"]'));
+        if (ariaRadios.length > 0) {
+          seenElements.add(el);
+          ariaRadios.forEach((r) => seenElements.add(r));
+          const fieldId = makeFieldId('aria-radio', counter++, el);
+          elementRegistry.set(fieldId, el);
+          const label = resolveFieldLabel(el, root);
+          const surroundingText = extractSurroundingText(el);
+          const options: FieldOption[] = ariaRadios.map((r) => ({
+            value: r.getAttribute('data-value') || cleanText(r.textContent),
+            label: cleanText(r.textContent) || r.getAttribute('aria-label') || '',
+          }));
+          const checked = ariaRadios.find((r) => r.getAttribute('aria-checked') === 'true');
+          fields.push({
+            fieldId,
+            type: 'radio',
+            label,
+            placeholder: '',
+            name: el.getAttribute('name') || '',
+            id: el.id || '',
+            required: el.getAttribute('aria-required') === 'true',
+            currentValue: checked ? cleanText(checked.textContent) : '',
+            options,
+            visible: isElementVisible(el),
+            disabled: el.getAttribute('aria-disabled') === 'true',
+            section: resolveFieldSection(el),
+            surroundingText,
+            isCustomQuestion: isCustomQuestionField('radio', label, surroundingText),
+          });
+          continue;
+        }
+      }
+
+      // ContentEditable rich-text input
+      if (el.getAttribute('contenteditable') === 'true') {
+        seenElements.add(el);
+        const fieldId = makeFieldId('textarea', counter++, el);
+        elementRegistry.set(fieldId, el);
+        const label = resolveFieldLabel(el, root);
+        const surroundingText = extractSurroundingText(el);
+        fields.push({
+          fieldId,
+          type: 'textarea',
+          label,
+          placeholder: el.getAttribute('aria-placeholder') || '',
+          name: '',
+          id: el.id || '',
+          required: el.getAttribute('aria-required') === 'true',
+          currentValue: cleanText(el.textContent),
+          options: [],
+          visible: isElementVisible(el),
+          disabled: false,
+          section: resolveFieldSection(el),
+          surroundingText,
+          isCustomQuestion: true,
         });
         continue;
       }

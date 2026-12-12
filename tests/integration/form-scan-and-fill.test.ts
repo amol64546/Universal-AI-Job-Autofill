@@ -30,7 +30,7 @@ describe('Form Scan & Fill Integration', () => {
     document.body.innerHTML = '';
   });
 
-  it('scans Greenhouse form, fills controls, preserves existing values, and never submits', () => {
+  it('scans Greenhouse form, fills controls, preserves existing values, and never submits', async () => {
     document.body.innerHTML = GREENHOUSE_FIXTURE_HTML;
 
     const form = document.getElementById('application_form') as HTMLFormElement;
@@ -59,7 +59,7 @@ describe('Form Scan & Fill Integration', () => {
         overwriteExisting: false,
       }));
 
-    const report = executeFillInstructions(instructions);
+    const report = await executeFillInstructions(instructions);
     expect(report.filledCount).toBeGreaterThanOrEqual(4);
     expect(report.skippedCount).toBe(1); // phone preserved
     expect(submitSpy).not.toHaveBeenCalled();
@@ -71,7 +71,7 @@ describe('Form Scan & Fill Integration', () => {
     expect((document.getElementById('work_auth') as HTMLSelectElement).value).toBe('yes');
   });
 
-  it('handles Workday radio buttons, checkboxes, and dispatches React/Angular events', () => {
+  it('handles Workday radio buttons, checkboxes, and dispatches React/Angular events', async () => {
     document.body.innerHTML = WORKDAY_MULTISTEP_FIXTURE_HTML;
 
     const companyInput = document.getElementById('wd-company') as HTMLInputElement;
@@ -99,7 +99,7 @@ describe('Form Scan & Fill Integration', () => {
         overwriteExisting: false,
       }));
 
-    const report = executeFillInstructions(instructions);
+    const report = await executeFillInstructions(instructions);
     expect(report.filledCount).toBeGreaterThanOrEqual(3);
     expect(companyInput.value).toBe('US Navy');
     expect(inputSpy).toHaveBeenCalled();
@@ -130,5 +130,131 @@ describe('Form Scan & Fill Integration', () => {
     expect(onChanged).toHaveBeenCalled();
     const fields = scanDocumentForms(document);
     expect(fields.some((f) => f.name === 'github')).toBe(true);
+  });
+
+  it('handles file upload, date fields, number extraction, ARIA radiogroup, and custom dropdown', async () => {
+    if (typeof DataTransfer === 'undefined') {
+      class MockDataTransfer {
+        private list: File[] = [];
+        items = { add: (f: File) => this.list.push(f) };
+        get files(): FileList {
+          const arr = this.list;
+          return Object.assign(arr, {
+            item: (i: number) => arr[i] ?? null,
+          }) as unknown as FileList;
+        }
+      }
+      vi.stubGlobal('DataTransfer', MockDataTransfer);
+    }
+
+    document.body.innerHTML = `
+      <form>
+        <label for="resume_upload">Resume / CV</label>
+        <input id="resume_upload" type="file" />
+
+        <label for="start_date">Earliest Start Date</label>
+        <input id="start_date" type="date" />
+
+        <label for="exp_num">Years of Experience</label>
+        <input id="exp_num" type="number" />
+
+        <div role="radiogroup" aria-label="Work Mode">
+          <div role="radio" aria-checked="false" data-value="Remote">Remote</div>
+          <div role="radio" aria-checked="false" data-value="Onsite">Onsite</div>
+        </div>
+
+        <label id="country_lbl">Country</label>
+        <button id="country_dd" type="button" role="combobox" aria-labelledby="country_lbl">Select</button>
+      </form>
+    `;
+
+    // Simulate portal rendering listbox when combobox is clicked
+    const dd = document.getElementById('country_dd')!;
+    const fileEl = document.getElementById('resume_upload') as HTMLInputElement & { _files?: FileList };
+    Object.defineProperty(fileEl, 'files', {
+      set(v: FileList) {
+        this._files = v;
+      },
+      get() {
+        return this._files;
+      },
+      configurable: true,
+    });
+    const selectedOptionSpy = vi.fn();
+    dd.addEventListener('click', () => {
+      const lb = document.createElement('div');
+      lb.setAttribute('role', 'listbox');
+      const opt = document.createElement('div');
+      opt.setAttribute('role', 'option');
+      opt.textContent = 'Canada';
+      opt.addEventListener('click', selectedOptionSpy);
+      lb.appendChild(opt);
+      document.body.appendChild(lb);
+    });
+
+    const radioRemote = document.querySelector('[role="radio"][data-value="Remote"]')!;
+    const radioSpy = vi.fn();
+    radioRemote.addEventListener('click', radioSpy);
+
+    const activeResume = {
+      id: 'r1',
+      name: 'Resume',
+      category: 'General',
+      fileName: 'grace-resume.pdf',
+      fileType: 'pdf' as const,
+      mimeType: 'application/pdf',
+      fileBase64: btoa('%PDF-1.4 test'),
+      rawText: 'Grace Hopper',
+      extractedProfile: {},
+      createdAt: '',
+      updatedAt: '',
+    };
+
+    const profileWithDates = {
+      ...candidate,
+      availabilityToJoin: '2027-02-01',
+      totalExperience: '10 years',
+      currentCountry: 'Canada',
+    };
+
+    const fields = scanDocumentForms(document);
+    const mappings = mapAllFieldsDeterministically(fields, profileWithDates, 0.85, [], activeResume);
+
+    const fileMapping = mappings.find((m) => m.profileKey === 'RESUME_FILE');
+    expect(fileMapping?.accepted).toBe(true);
+
+    const radioField = fields.find((f) => f.label === 'Work Mode')!;
+    const instructions = mappings
+      .filter((m) => m.accepted && m.suggestedValue)
+      .map((m) => ({
+        fieldId: m.fieldId,
+        value: m.suggestedValue,
+        overwriteExisting: false,
+        ...(m.profileKey === 'RESUME_FILE'
+          ? {
+              fileData: {
+                fileName: activeResume.fileName,
+                mimeType: activeResume.mimeType,
+                base64: activeResume.fileBase64,
+              },
+            }
+          : {}),
+      }));
+
+    instructions.push({
+      fieldId: radioField.fieldId,
+      value: 'Remote',
+      overwriteExisting: false,
+    });
+
+    const report = await executeFillInstructions(instructions);
+    expect(report.filledCount).toBe(5);
+
+    const fileInput = document.getElementById('resume_upload') as HTMLInputElement;
+    expect(fileInput.files?.[0]?.name).toBe('grace-resume.pdf');
+    expect((document.getElementById('start_date') as HTMLInputElement).value).toBe('2027-02-01');
+    expect((document.getElementById('exp_num') as HTMLInputElement).value).toBe('10');
+    expect(radioSpy).toHaveBeenCalled();
+    expect(selectedOptionSpy).toHaveBeenCalled();
   });
 });

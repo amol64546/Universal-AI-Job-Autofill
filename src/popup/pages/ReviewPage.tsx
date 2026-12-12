@@ -214,9 +214,44 @@ export const ReviewPage: React.FC<ReviewPageProps> = ({
                   placeholder="Enter or generate answer..."
                   className="w-full rounded border border-slate-300 p-1.5 text-xs focus:border-brand-500 focus:outline-none"
                 />
+              ) : (field.type === 'select' || field.type === 'radio') && field.options.length > 0 ? (
+                <select
+                  value={mapping.suggestedValue}
+                  onChange={(e) =>
+                    onUpdateMapping(mapping.fieldId, {
+                      suggestedValue: e.target.value,
+                      accepted: Boolean(e.target.value.trim()),
+                      skipped: false,
+                    })
+                  }
+                  className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs focus:border-brand-500 focus:outline-none"
+                >
+                  <option value="">Select an option...</option>
+                  {field.options.map((opt, idx) => (
+                    <option key={`${opt.value}-${idx}`} value={opt.value || opt.label}>
+                      {opt.label || opt.value}
+                    </option>
+                  ))}
+                </select>
+              ) : field.type === 'checkbox' ? (
+                <select
+                  value={mapping.suggestedValue}
+                  onChange={(e) =>
+                    onUpdateMapping(mapping.fieldId, {
+                      suggestedValue: e.target.value,
+                      accepted: Boolean(e.target.value.trim()),
+                      skipped: false,
+                    })
+                  }
+                  className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs focus:border-brand-500 focus:outline-none"
+                >
+                  <option value="">Leave unchanged</option>
+                  <option value="true">Checked (Yes)</option>
+                  <option value="false">Unchecked (No)</option>
+                </select>
               ) : (
                 <input
-                  type="text"
+                  type={field.type === 'date' ? 'date' : 'text'}
                   value={mapping.suggestedValue}
                   onChange={(e) =>
                     onUpdateMapping(mapping.fieldId, {

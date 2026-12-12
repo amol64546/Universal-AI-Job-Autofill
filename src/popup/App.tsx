@@ -92,6 +92,7 @@ export const App: React.FC = () => {
         profile,
         settings.autoFillHighConfidenceThreshold,
         learnedQAs,
+        activeResume,
       );
       setMappings(initialMappings);
       setBanner({
@@ -140,6 +141,15 @@ export const App: React.FC = () => {
         fieldId: m.fieldId,
         value: m.suggestedValue,
         overwriteExisting: settings.overwriteExistingFields,
+        ...(m.profileKey === 'RESUME_FILE' && activeResume?.fileBase64
+          ? {
+              fileData: {
+                fileName: activeResume.fileName,
+                mimeType: activeResume.mimeType || 'application/pdf',
+                base64: activeResume.fileBase64,
+              },
+            }
+          : {}),
       }));
 
     if (instructions.length === 0) {

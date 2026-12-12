@@ -8,6 +8,28 @@ function configurePdfWorker() {
   }
 }
 
+export async function fileToBase64(file: File): Promise<{ base64: string; mimeType: string }> {
+  const MAX_BYTES = 4 * 1024 * 1024; // 4 MB cap for chrome.storage.local
+  if (file.size > MAX_BYTES) {
+    throw new Error('Resume file exceeds 4 MB limit for local storage.');
+  }
+  const buffer = await file.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  const mimeType =
+    file.type ||
+    (file.name.toLowerCase().endsWith('.pdf')
+      ? 'application/pdf'
+      : file.name.toLowerCase().endsWith('.docx')
+        ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        : 'text/plain');
+  return { base64: btoa(binary), mimeType };
+}
+
 export async function extractTextFromFile(file: File): Promise<{ text: string; fileType: 'pdf' | 'docx' | 'txt' }> {
   const lower = file.name.toLowerCase();
 

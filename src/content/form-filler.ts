@@ -4,9 +4,6 @@ import { getRegisteredElement, getRegisteredRadioGroup } from './dom-scanner';
 
 const filledByExtensionIds = new Set<string>();
 
-/**
- * Sets value using native prototype setter so React, Angular, and Vue detect the change.
- */
 function setNativeValue(
   el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement,
   value: string,
@@ -25,7 +22,6 @@ function setNativeValue(
     el.value = value;
   }
 
-  // Reset React's internal _valueTracker if present
   const tracker = (el as unknown as { _valueTracker?: { setValue: (v: string) => void } })._valueTracker;
   if (tracker) {
     tracker.setValue('');
@@ -41,6 +37,74 @@ function dispatchControlEvents(el: HTMLElement): void {
 
 function normalizeForMatch(v: string): string {
   return v.trim().toLowerCase();
+}
+
+function formatDateForInput(raw: string, inputType: 'date' | 'month'): string {
+  const trimmed = raw.trim();
+  const lower = trimmed.toLowerCase();
+
+  let targetDate: Date | null = null;
+  if (/^(immediate|immediately|now|asap|today)$/i.test(lower)) {
+    targetDate = new Date();
+  } else {
+    const relMatch = lower.match(/(\d+)\s*(day|days|week|weeks|month|months)/);
+    if (relMatch) {
+      const amount = Number(relMatch[1]);
+      const unit = relMatch[2];
+      targetDate = new Date();
+      if (unit.startsWith('day')) targetDate.setDate(targetDate.getDate() + amount);
+      else if (unit.startsWith('week')) targetDate.setDate(targetDate.getDate() + amount * 7);
+      else if (unit.startsWith('month')) targetDate.setMonth(targetDate.getMonth() + amount);
+    } else if (/^\d{4}-\d{2}(-\d{2})?$/.test(trimmed)) {
+      return inputType === 'month' ? trimmed.slice(0, 7) : trimmed.length === 7 ? `${trimmed}-01` : trimmed;
+    } else {
+      const parsed = new Date(trimmed);
+      if (!Number.isNaN(parsed.getTime())) {
+        targetDate = parsed;
+      }
+    }
+  }
+
+  if (!targetDate) return trimmed;
+  const yyyy = targetDate.getFullYear();
+  const mm = String(targetDate.getMonth() + 1).padStart(2, '0');
+  const dd = String(targetDate.getDate()).padStart(2, '0');
+  return inputType === 'month' ? `${yyyy}-${mm}` : `${yyyy}-${mm}-${dd}`;
+}
+
+function extractNumericValue(raw: string): string {
+  const match = raw.match(/-?\d+(?:\.\d+)?/);
+  return match ? match[0] : raw.trim();
+}
+
+function fillFileInput(
+  input: HTMLInputElement,
+  fileData: NonNullable<FillInstruction['fileData']>,
+): { ok: boolean; finalValue: string; reason?: string } {
+  try {
+    const binary = atob(fileData.base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    const file = new File([bytes], fileData.fileName, { type: fileData.mimeType });
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    input.files = dt.files;
+    dispatchControlEvents(input);
+    const attached = Boolean(input.files && input.files.length > 0);
+    return {
+      ok: attached,
+      finalValue: attached ? input.files![0].name : '',
+      reason: attached ? undefined : 'Browser blocked programmatic file attachment',
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      finalValue: '',
+      reason: err instanceof Error ? err.message : 'Failed to attach resume file',
+    };
+  }
 }
 
 function fillSelectElement(select: HTMLSelectElement, targetValue: string): { ok: boolean; finalValue: string } {
@@ -92,6 +156,22 @@ function fillRadioGroup(radios: HTMLInputElement[], targetValue: string): { ok: 
   return { ok: match.checked, finalValue: match.value };
 }
 
+function fillAriaRadioGroup(groupEl: HTMLElement, targetValue: string): { ok: boolean; finalValue: string } {
+  const normTarget = normalizeForMatch(targetValue);
+  const options = Array.from(groupEl.querySelectorAll<HTMLElement>('[role="radio"]'));
+  const match = options.find((opt) => {
+    const text = normalizeForMatch(opt.textContent || opt.getAttribute('aria-label') || '');
+    const val = normalizeForMatch(opt.getAttribute('data-value') || '');
+    return val === normTarget || text === normTarget || (normTarget.length > 1 && text.includes(normTarget));
+  });
+  if (!match) {
+    return { ok: false, finalValue: '' };
+  }
+  match.click();
+  dispatchControlEvents(match);
+  return { ok: true, finalValue: targetValue };
+}
+
 function fillCheckbox(checkbox: HTMLInputElement, targetValue: string): { ok: boolean; finalValue: string } {
   const norm = normalizeForMatch(targetValue);
   const shouldCheck = ['true', 'yes', '1', 'checked', 'on', 'agree', 'remote'].includes(norm);
@@ -105,7 +185,48 @@ function fillCheckbox(checkbox: HTMLInputElement, targetValue: string): { ok: bo
   return { ok: checkbox.checked === shouldCheck, finalValue: String(checkbox.checked) };
 }
 
-export function executeFillInstructions(instructions: FillInstruction[]): FillReport {
+async function fillCustomDropdown(
+  trigger: HTMLElement,
+  targetValue: string,
+): Promise<{ ok: boolean; finalValue: string; reason?: string }> {
+  const normTarget = normalizeForMatch(targetValue);
+  trigger.focus();
+  trigger.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+  trigger.click();
+
+  if (trigger instanceof HTMLInputElement) {
+    setNativeValue(trigger, targetValue);
+    trigger.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  await new Promise((r) => setTimeout(r, 80));
+
+  const optionCandidates = Array.from(
+    document.querySelectorAll<HTMLElement>(
+      '[role="listbox"] [role="option"], [role="option"], [class*="option" i], li[data-value]',
+    ),
+  );
+
+  const match =
+    optionCandidates.find((o) => normalizeForMatch(o.textContent || '') === normTarget) ??
+    optionCandidates.find(
+      (o) => normTarget.length > 1 && normalizeForMatch(o.textContent || '').includes(normTarget),
+    );
+
+  if (!match) {
+    return {
+      ok: false,
+      finalValue: '',
+      reason: `Custom dropdown option "${targetValue}" not found`,
+    };
+  }
+
+  match.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+  match.click();
+  return { ok: true, finalValue: (match.textContent || targetValue).trim() };
+}
+
+export async function executeFillInstructions(instructions: FillInstruction[]): Promise<FillReport> {
   const results: FillFieldResult[] = [];
   let filledCount = 0;
   let skippedCount = 0;
@@ -127,7 +248,6 @@ export function executeFillInstructions(instructions: FillInstruction[]): FillRe
 
     const label = el.getAttribute('aria-label') || el.getAttribute('name') || el.id || instruction.fieldId;
 
-    // Never click submit buttons
     if (el instanceof HTMLInputElement && ['submit', 'button', 'reset'].includes(el.type.toLowerCase())) {
       skippedCount++;
       results.push({
@@ -136,6 +256,48 @@ export function executeFillInstructions(instructions: FillInstruction[]): FillRe
         success: false,
         skipped: true,
         reason: 'Refused to interact with submit/button control',
+      });
+      continue;
+    }
+
+    if (el instanceof HTMLInputElement && el.type.toLowerCase() === 'file') {
+      if (!instruction.fileData) {
+        skippedCount++;
+        results.push({
+          fieldId: instruction.fieldId,
+          label,
+          success: false,
+          skipped: true,
+          reason: 'No binary resume file attached',
+        });
+        continue;
+      }
+      if (el.files && el.files.length > 0 && !instruction.overwriteExisting) {
+        skippedCount++;
+        results.push({
+          fieldId: instruction.fieldId,
+          label,
+          success: true,
+          skipped: true,
+          reason: 'Preserved existing uploaded file',
+          finalValue: el.files[0].name,
+        });
+        continue;
+      }
+      const res = fillFileInput(el, instruction.fileData);
+      if (res.ok) {
+        filledCount++;
+        filledByExtensionIds.add(instruction.fieldId);
+      } else {
+        failedCount++;
+      }
+      results.push({
+        fieldId: instruction.fieldId,
+        label,
+        success: res.ok,
+        skipped: false,
+        finalValue: res.finalValue,
+        reason: res.reason,
       });
       continue;
     }
@@ -156,6 +318,25 @@ export function executeFillInstructions(instructions: FillInstruction[]): FillRe
         continue;
       }
       const res = fillRadioGroup(radios, instruction.value);
+      if (res.ok) {
+        filledCount++;
+        filledByExtensionIds.add(instruction.fieldId);
+      } else {
+        failedCount++;
+      }
+      results.push({
+        fieldId: instruction.fieldId,
+        label,
+        success: res.ok,
+        skipped: false,
+        finalValue: res.finalValue,
+        reason: res.ok ? undefined : `No matching radio option for "${instruction.value}"`,
+      });
+      continue;
+    }
+
+    if (el.getAttribute('role') === 'radiogroup') {
+      const res = fillAriaRadioGroup(el, instruction.value);
       if (res.ok) {
         filledCount++;
         filledByExtensionIds.add(instruction.fieldId);
@@ -234,6 +415,52 @@ export function executeFillInstructions(instructions: FillInstruction[]): FillRe
       continue;
     }
 
+    if (el.getAttribute('role') === 'combobox' || el.getAttribute('aria-haspopup') === 'listbox') {
+      const res = await fillCustomDropdown(el, instruction.value);
+      if (res.ok) {
+        filledCount++;
+        filledByExtensionIds.add(instruction.fieldId);
+      } else {
+        failedCount++;
+      }
+      results.push({
+        fieldId: instruction.fieldId,
+        label,
+        success: res.ok,
+        skipped: false,
+        finalValue: res.finalValue,
+        reason: res.reason,
+      });
+      continue;
+    }
+
+    if (el.getAttribute('contenteditable') === 'true') {
+      if (el.textContent?.trim() && !instruction.overwriteExisting) {
+        skippedCount++;
+        results.push({
+          fieldId: instruction.fieldId,
+          label,
+          success: true,
+          skipped: true,
+          reason: 'Preserved existing content',
+          finalValue: el.textContent,
+        });
+        continue;
+      }
+      el.textContent = instruction.value;
+      dispatchControlEvents(el);
+      filledCount++;
+      filledByExtensionIds.add(instruction.fieldId);
+      results.push({
+        fieldId: instruction.fieldId,
+        label,
+        success: true,
+        skipped: false,
+        finalValue: el.textContent,
+      });
+      continue;
+    }
+
     if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
       if (el.value.trim() && !instruction.overwriteExisting) {
         skippedCount++;
@@ -248,9 +475,19 @@ export function executeFillInstructions(instructions: FillInstruction[]): FillRe
         continue;
       }
 
-      setNativeValue(el, instruction.value);
+      let valueToSet = instruction.value;
+      if (el instanceof HTMLInputElement) {
+        const t = el.type.toLowerCase();
+        if (t === 'date' || t === 'month') {
+          valueToSet = formatDateForInput(valueToSet, t);
+        } else if (t === 'number') {
+          valueToSet = extractNumericValue(valueToSet);
+        }
+      }
+
+      setNativeValue(el, valueToSet);
       dispatchControlEvents(el);
-      const verified = el.value === instruction.value;
+      const verified = el.value === valueToSet;
       if (verified) {
         filledCount++;
         filledByExtensionIds.add(instruction.fieldId);
@@ -268,14 +505,13 @@ export function executeFillInstructions(instructions: FillInstruction[]): FillRe
       continue;
     }
 
-    // Custom dropdown fallback
     failedCount++;
     results.push({
       fieldId: instruction.fieldId,
       label,
       success: false,
       skipped: false,
-      reason: 'Custom dropdown requires manual selection',
+      reason: 'Unsupported control type',
     });
   }
 
@@ -305,12 +541,20 @@ export function clearExtensionFilledFields(): number {
       el.checked = false;
       dispatchControlEvents(el);
       cleared++;
+    } else if (el instanceof HTMLInputElement && el.type.toLowerCase() === 'file') {
+      el.value = '';
+      dispatchControlEvents(el);
+      cleared++;
     } else if (
       el instanceof HTMLInputElement ||
       el instanceof HTMLTextAreaElement ||
       el instanceof HTMLSelectElement
     ) {
       setNativeValue(el, '');
+      dispatchControlEvents(el);
+      cleared++;
+    } else if (el.getAttribute('contenteditable') === 'true') {
+      el.textContent = '';
       dispatchControlEvents(el);
       cleared++;
     }

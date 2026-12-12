@@ -67,6 +67,8 @@ const ResumeRecordSchema = z.object({
   category: z.string(),
   fileName: z.string(),
   fileType: z.enum(['pdf', 'docx', 'txt']),
+  mimeType: z.string().optional(),
+  fileBase64: z.string().optional(),
   rawText: z.string(),
   extractedProfile: CandidateProfileSchema.partial().default({}),
   createdAt: z.string(),

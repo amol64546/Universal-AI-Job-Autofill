@@ -69,6 +69,8 @@ export interface ResumeRecord {
   category: string;
   fileName: string;
   fileType: 'pdf' | 'docx' | 'txt';
+  mimeType?: string;
+  fileBase64?: string;
   rawText: string;
   extractedProfile: Partial<CandidateProfile>;
   createdAt: string;
@@ -192,6 +194,11 @@ export interface FillInstruction {
   fieldId: string;
   value: string;
   overwriteExisting: boolean;
+  fileData?: {
+    fileName: string;
+    mimeType: string;
+    base64: string;
+  };
 }
 
 export interface FillFieldResult {

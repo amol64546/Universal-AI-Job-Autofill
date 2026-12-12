@@ -59,9 +59,15 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
         return false;
       }
       case 'FILL_FIELDS': {
-        const report = executeFillInstructions(message.payload.instructions);
-        sendResponse({ ok: true, data: report });
-        return false;
+        executeFillInstructions(message.payload.instructions)
+          .then((report) => sendResponse({ ok: true, data: report }))
+          .catch((err) =>
+            sendResponse({
+              ok: false,
+              error: err instanceof Error ? err.message : 'Fill failed',
+            }),
+          );
+        return true;
       }
       case 'CLEAR_FILLED_FIELDS': {
         const clearedCount = clearExtensionFilledFields();

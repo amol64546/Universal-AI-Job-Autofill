@@ -1,4 +1,4 @@
-import { CandidateProfile, FieldMapping, LearnedQAEntry, NormalizedField } from '../shared/types';
+import { CandidateProfile, FieldMapping, LearnedQAEntry, NormalizedField, ResumeRecord } from '../shared/types';
 import { findBestLearnedQAMatch } from '../storage/qa-memory-storage';
 import { HIGH_CONFIDENCE_THRESHOLD } from '../utils/confidence';
 
@@ -190,16 +190,35 @@ export function mapFieldDeterministically(
   profile: CandidateProfile,
   threshold = HIGH_CONFIDENCE_THRESHOLD,
   learnedQAs: LearnedQAEntry[] = [],
+  activeResume: ResumeRecord | null = null,
 ): FieldMapping {
   if (field.type === 'file') {
+    const contextText = `${field.label} ${field.name} ${field.id} ${field.surroundingText}`.toLowerCase();
+    const looksLikeResume = /\b(resume|cv|curriculum vitae|upload)\b/.test(contextText) || !contextText.trim();
+    if (looksLikeResume && activeResume?.fileBase64) {
+      return {
+        fieldId: field.fieldId,
+        profileKey: 'RESUME_FILE',
+        suggestedValue: activeResume.fileName,
+        confidence: 0.94,
+        source: 'context',
+        reason: `Attach selected resume "${activeResume.fileName}"`,
+        requiresUserConfirmation: false,
+        accepted: true,
+        skipped: false,
+      };
+    }
     return {
       fieldId: field.fieldId,
       profileKey: 'FILE_UPLOAD',
       suggestedValue: '',
       confidence: 0,
       source: 'unmapped',
-      reason: 'File upload fields require manual file selection in browser',
+      reason: activeResume
+        ? 'Re-upload resume in Resume Manager to enable auto-attach'
+        : 'Upload a resume in Resume Manager to auto-attach',
       requiresUserConfirmation: true,
+      requiresUserInput: true,
       accepted: false,
       skipped: true,
     };
@@ -354,6 +373,9 @@ export function mapAllFieldsDeterministically(
   profile: CandidateProfile,
   threshold = HIGH_CONFIDENCE_THRESHOLD,
   learnedQAs: LearnedQAEntry[] = [],
+  activeResume: ResumeRecord | null = null,
 ): FieldMapping[] {
-  return fields.map((field) => mapFieldDeterministically(field, profile, threshold, learnedQAs));
+  return fields.map((field) =>
+    mapFieldDeterministically(field, profile, threshold, learnedQAs, activeResume),
+  );
 }
