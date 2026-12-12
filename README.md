@@ -1,6 +1,6 @@
 # Universal AI Job Autofill (Chrome Extension MV3)
 
-A production-quality, privacy-first Chrome Extension (Manifest V3) built with **React, TypeScript, Vite, Tailwind CSS**, and **Google Gemini AI**. It automatically detects, maps, and fills job application forms across ATS platforms and generic company career portals using your locally stored candidate profile, resumes, learned Q&A memory, and job description context.
+A production-quality, privacy-first Chrome Extension (Manifest V3) built with **React, TypeScript, Vite, Tailwind CSS**, and multi-provider AI (**Google Gemini, OpenAI ChatGPT, and Anthropic Claude**). It automatically detects, maps, and fills job application forms across ATS platforms and generic company career portals using your locally stored candidate profile, resumes, learned Q&A memory, and job description context.
 
 ---
 
@@ -47,16 +47,20 @@ A production-quality, privacy-first Chrome Extension (Manifest V3) built with **
   - **Indeed SmartApply**
   - **Generic** company career portals
 
-### 5. Google Gemini AI Integration
+### 5. Multi-Provider AI Integration (Gemini, ChatGPT & Claude)
+- **Supported Providers & Models**:
+  - **Google Gemini**: `gemini-2.5-flash`, `gemini-2.5-pro`, `gemini-2.0-flash`, or custom model IDs.
+  - **OpenAI (ChatGPT)**: `gpt-4o-mini`, `gpt-4o`, `gpt-4.1-mini`, `gpt-4.1`, `o3-mini`, or custom model IDs.
+  - **Anthropic (Claude)**: `claude-sonnet-4-20250514`, `claude-3-5-sonnet-latest`, `claude-3-5-haiku-latest`, `claude-3-7-sonnet-latest`, or custom model IDs.
 - **AI Parse**: Extracts structured profile fields from raw resume text.
 - **AI Map**: Classifies ambiguous or non-standard form labels to profile keys with confidence scores.
 - **Analyze JD**: Extracts job title, company, location, employment type, experience requirements, required skills, and responsibilities from the job page.
 - **AI Answers**: Drafts concise, truthful answers to custom open-ended or experience questions using your profile, selected resume, and analyzed job description.
 - **No Fabrication**: Prompts forbid inventing experience or qualifications; missing information returns `NEEDS_USER_INPUT`.
-- **Schema Validation**: All Gemini JSON responses are validated with `zod` before use.
+- **Schema Validation**: All AI JSON responses are validated with `zod` before use.
 
 ### 6. Learned Q&A Memory
-- Automatically saves custom question answers you fill (toggleable in the **Review** tab) into `chrome.storage.local`.
+- Automatically saves custom and unknown question answers you fill via the **Review** tab (toggleable) **and** values you enter directly into unknown/custom fields on the webpage (`input`, `change`, `focusout`, or `submit`) into `chrome.storage.local`.
 - Reuses saved answers on future applications using exact normalized matching (`95%` confidence) and token-overlap similarity (`≥ 0.72` Jaccard).
 - Search, edit, delete, or clear saved Q&As in the **Q&As** / **Saved Q&As** tab.
 
@@ -67,7 +71,7 @@ A production-quality, privacy-first Chrome Extension (Manifest V3) built with **
 
 ### 8. Application History & Complete Backup / Restore
 - **Application History**: Logs company name, job title, website, ATS platform, date, and detected/filled/skipped counts locally (without storing sensitive answers).
-- **Backup & Restore**: Export all data (Profile, Resumes, AI Settings, Saved Q&As, and History) to a versioned `.json` file (with optional Gemini API key inclusion, unchecked by default) and restore in **Replace** or **Merge** mode.
+- **Backup & Restore**: Export all data (Profile, Resumes, AI Settings, Saved Q&As, and History) to a versioned `.json` file (with optional API key inclusion, unchecked by default) and restore in **Replace** or **Merge** mode.
 
 ---
 
@@ -83,7 +87,7 @@ A production-quality, privacy-first Chrome Extension (Manifest V3) built with **
 # 1. Install dependencies
 npm install
 
-# 2. Run unit & integration tests (7 suites, 29 tests)
+# 2. Run unit & integration tests (8 suites, 36 tests)
 npm test
 
 # 3. Typecheck and build the Chrome extension into dist/
@@ -108,20 +112,20 @@ npm run dev
 
 ---
 
-## Configuring Your Google Gemini API Key
+## Configuring Your AI Provider & API Key
 
 1. Click the extension icon in Chrome and open the **AI** tab (or click **Full View** to open the Options page).
-2. Obtain an API key from [Google AI Studio](https://aistudio.google.com/).
-3. Paste your key into **Gemini API Key**.
-4. Choose a Gemini model (default: `gemini-2.5-flash`, or enter a custom model ID).
-5. Check **AI Data Consent** to allow sending relevant profile/resume excerpts and job descriptions to Gemini when you trigger AI actions.
-6. Click **Save Settings**, then click **Test Gemini Connection**.
+2. Select your **AI Provider** (**Google Gemini**, **OpenAI (ChatGPT)**, or **Anthropic (Claude)**).
+3. Obtain an API key from your chosen provider ([Google AI Studio](https://aistudio.google.com/), [OpenAI Platform](https://platform.openai.com/), or [Anthropic Console](https://console.anthropic.com/)) and paste it into the API Key field.
+4. Choose a preset model or enter a custom model ID in **Custom Model Override**.
+5. Check **AI Data Consent** to allow sending relevant profile/resume excerpts and job descriptions to the selected provider when you trigger AI actions.
+6. Click **Save Settings**, then click **Test ... Connection**.
 
 ---
 
 ## Security, Privacy & Browser Limitations
 
-- **API Key Isolation**: Your Gemini API key is stored in `chrome.storage.local` and read exclusively by the MV3 background service worker ([gemini-client.ts](src/background/gemini-client.ts)). It is never exposed to webpage scripts or content scripts, and logs redact key patterns.
+- **API Key Isolation**: Your AI provider API keys are stored in `chrome.storage.local` and read exclusively by the MV3 background service worker ([ai-client.ts](src/background/ai-client.ts)). They are never exposed to webpage scripts or content scripts, and logs redact key patterns.
 - **Zero Auto-Submit**: The extension never clicks Submit buttons or bypasses CAPTCHAs/MFA.
 - **Cross-Origin Iframes**: Per browser same-origin policy, the content script runs in frames permitted by Chrome (`all_frames: true`), while direct parent-to-cross-origin-iframe DOM traversal is blocked by the browser.
 - **Resume File Size**: Binary resume storage for automatic `<input type="file">` attachment is capped at 4 MB per file to fit within `chrome.storage.local` limits.
