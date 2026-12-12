@@ -172,7 +172,7 @@ export const App: React.FC = () => {
       .map((m) => ({
         fieldId: m.fieldId,
         value: m.suggestedValue,
-        overwriteExisting: settings.overwriteExistingFields,
+        overwriteExisting: settings.overwriteExistingFields || Boolean(m.userEdited),
         ...(m.profileKey === 'RESUME_FILE' && activeResume?.fileBase64
           ? {
               fileData: {
@@ -220,14 +220,17 @@ export const App: React.FC = () => {
               m.accepted &&
               !m.skipped &&
               m.suggestedValue.trim() &&
+              m.profileKey !== 'RESUME_FILE' &&
               (m.profileKey === 'CUSTOM_QUESTION' ||
                 m.profileKey === 'UNKNOWN' ||
-                m.profileKey === 'LEARNED_QA'),
+                m.profileKey === 'LEARNED_QA' ||
+                m.source === 'ai' ||
+                m.userEdited),
           )
           .map((m) => {
             const f = fieldById.get(m.fieldId);
             return {
-              question: f?.label || f?.placeholder || f?.name || '',
+              question: f?.label || f?.section || f?.placeholder || f?.name || '',
               answer: m.suggestedValue,
             };
           })

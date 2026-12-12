@@ -257,4 +257,44 @@ describe('Form Scan & Fill Integration', () => {
     expect(radioSpy).toHaveBeenCalled();
     expect(selectedOptionSpy).toHaveBeenCalled();
   });
+
+  it('extracts group questions for radio/checkbox and allows changing radio selection after fill', async () => {
+    document.body.innerHTML = `
+      <form>
+        <div class="ia-Questions-item">
+          <div class="ia-Questions-item-label">Do you have a valid driver's license?</div>
+          <label><input type="radio" name="license" value="Yes" /> Yes</label>
+          <label><input type="radio" name="license" value="No" /> No</label>
+        </div>
+        <div class="ia-Questions-item">
+          <div class="ia-Questions-item-label">Which shifts can you work?</div>
+          <label><input type="checkbox" name="shift_night" /> Night shift</label>
+        </div>
+      </form>
+    `;
+
+    const fields = scanDocumentForms(document);
+    const radioField = fields.find((f) => f.type === 'radio')!;
+    const checkboxField = fields.find((f) => f.type === 'checkbox')!;
+
+    expect(radioField.label).toBe("Do you have a valid driver's license?");
+    expect(checkboxField.label).toBe('Which shifts can you work?: Night shift');
+
+    // First fill: select Yes
+    await executeFillInstructions([
+      { fieldId: radioField.fieldId, value: 'Yes', overwriteExisting: false },
+    ]);
+    expect(
+      (document.querySelector('input[name="license"][value="Yes"]') as HTMLInputElement).checked,
+    ).toBe(true);
+
+    // Second fill: change selection to No (even with overwriteExisting: false because extension filled it)
+    const report2 = await executeFillInstructions([
+      { fieldId: radioField.fieldId, value: 'No', overwriteExisting: false },
+    ]);
+    expect(report2.filledCount).toBe(1);
+    expect(
+      (document.querySelector('input[name="license"][value="No"]') as HTMLInputElement).checked,
+    ).toBe(true);
+  });
 });

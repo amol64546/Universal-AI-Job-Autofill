@@ -247,6 +247,7 @@ export async function executeFillInstructions(instructions: FillInstruction[]): 
     }
 
     const label = el.getAttribute('aria-label') || el.getAttribute('name') || el.id || instruction.fieldId;
+    const allowOverwrite = instruction.overwriteExisting || filledByExtensionIds.has(instruction.fieldId);
 
     if (el instanceof HTMLInputElement && ['submit', 'button', 'reset'].includes(el.type.toLowerCase())) {
       skippedCount++;
@@ -272,7 +273,7 @@ export async function executeFillInstructions(instructions: FillInstruction[]): 
         });
         continue;
       }
-      if (el.files && el.files.length > 0 && !instruction.overwriteExisting) {
+      if (el.files && el.files.length > 0 && !allowOverwrite) {
         skippedCount++;
         results.push({
           fieldId: instruction.fieldId,
@@ -305,7 +306,7 @@ export async function executeFillInstructions(instructions: FillInstruction[]): 
     if (el instanceof HTMLInputElement && el.type.toLowerCase() === 'radio') {
       const radios = getRegisteredRadioGroup(instruction.fieldId) ?? [el];
       const existing = radios.find((r) => r.checked);
-      if (existing && !instruction.overwriteExisting) {
+      if (existing && !allowOverwrite) {
         skippedCount++;
         results.push({
           fieldId: instruction.fieldId,
@@ -355,7 +356,7 @@ export async function executeFillInstructions(instructions: FillInstruction[]): 
     }
 
     if (el instanceof HTMLInputElement && el.type.toLowerCase() === 'checkbox') {
-      if (el.checked && !instruction.overwriteExisting) {
+      if (el.checked && !allowOverwrite) {
         skippedCount++;
         results.push({
           fieldId: instruction.fieldId,
@@ -385,7 +386,7 @@ export async function executeFillInstructions(instructions: FillInstruction[]): 
     }
 
     if (el instanceof HTMLSelectElement) {
-      if (el.value && !instruction.overwriteExisting) {
+      if (el.value && !allowOverwrite) {
         skippedCount++;
         results.push({
           fieldId: instruction.fieldId,
@@ -435,7 +436,7 @@ export async function executeFillInstructions(instructions: FillInstruction[]): 
     }
 
     if (el.getAttribute('contenteditable') === 'true') {
-      if (el.textContent?.trim() && !instruction.overwriteExisting) {
+      if (el.textContent?.trim() && !allowOverwrite) {
         skippedCount++;
         results.push({
           fieldId: instruction.fieldId,
@@ -462,7 +463,7 @@ export async function executeFillInstructions(instructions: FillInstruction[]): 
     }
 
     if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-      if (el.value.trim() && !instruction.overwriteExisting) {
+      if (el.value.trim() && !allowOverwrite) {
         skippedCount++;
         results.push({
           fieldId: instruction.fieldId,

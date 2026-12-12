@@ -142,7 +142,14 @@ export function scanDocumentForms(rootDoc: Document = document): NormalizedField
         const fieldId = makeFieldId(type, counter++, el);
         elementRegistry.set(fieldId, el);
 
-        const label = resolveFieldLabel(el, root);
+        let label = resolveFieldLabel(el, root);
+        const section = resolveFieldSection(el);
+        if (type === 'checkbox') {
+          const groupQuestion = resolveCheckboxQuestion(el, root);
+          if (groupQuestion && groupQuestion !== label) {
+            label = label ? `${groupQuestion}: ${label}` : groupQuestion;
+          }
+        }
         const surroundingText = extractSurroundingText(el);
         const currentValue =
           type === 'checkbox' ? (el.checked ? 'true' : '') : el.value ?? '';
@@ -159,7 +166,7 @@ export function scanDocumentForms(rootDoc: Document = document): NormalizedField
           options: [],
           visible: type === 'file' ? true : isElementVisible(el),
           disabled: el.disabled || el.readOnly,
-          section: resolveFieldSection(el),
+          section,
           surroundingText,
           isCustomQuestion: isCustomQuestionField(type, label, surroundingText),
         });
@@ -310,18 +317,68 @@ export function scanDocumentForms(rootDoc: Document = document): NormalizedField
   return fields.filter((f) => f.visible || f.required);
 }
 
+function resolveGroupQuestionFromContainer(
+  container: Element,
+  inputSelector: string,
+  root: SearchRoot,
+): string {
+  const ariaLabel = container.getAttribute('aria-label');
+  if (ariaLabel?.trim()) return cleanText(ariaLabel);
+
+  const labelledBy = container.getAttribute('aria-labelledby');
+  if (labelledBy) {
+    const parts = labelledBy
+      .split(/\s+/)
+      .map((id) => root.getElementById?.(id)?.textContent || document.getElementById(id)?.textContent)
+      .filter(Boolean) as string[];
+    if (parts.length > 0) return cleanText(parts.join(' '));
+  }
+
+  const headerSelectors = [
+    'legend',
+    '[id*="question-label" i]',
+    '[class*="Questions-item-label" i]',
+    '.field-label',
+    '.label',
+    'h1', 'h2', 'h3', 'h4',
+    'p',
+    'label',
+    'span',
+  ];
+
+  for (const sel of headerSelectors) {
+    const candidates = Array.from(container.querySelectorAll(sel));
+    for (const cand of candidates) {
+      if (cand.querySelector(inputSelector) || cand.closest('label')?.querySelector(inputSelector)) {
+        continue;
+      }
+      const txt = cleanText(cand.textContent);
+      if (txt) return txt;
+    }
+  }
+  return '';
+}
+
+function resolveCheckboxQuestion(checkbox: HTMLInputElement, root: SearchRoot): string {
+  const container = checkbox.closest(
+    'fieldset, [role="group"], .ia-Questions-item, [class*="Question" i], [data-automation-id], .field, .form-group, .application-question',
+  );
+  if (!container) return '';
+  return resolveGroupQuestionFromContainer(container, 'input[type="checkbox"]', root);
+}
+
 function resolveRadioGroupLabel(firstRadio: HTMLInputElement, root: SearchRoot): string {
   const fieldset = firstRadio.closest('fieldset');
   if (fieldset) {
-    const legend = fieldset.querySelector('legend');
-    if (legend?.textContent?.trim()) return cleanText(legend.textContent);
+    const q = resolveGroupQuestionFromContainer(fieldset, 'input[type="radio"]', root);
+    if (q) return q;
   }
-  const group = firstRadio.closest('[role="radiogroup"], .field, .form-group, .application-question');
+  const group = firstRadio.closest(
+    '[role="radiogroup"], .ia-Questions-item, [class*="Question" i], [data-automation-id], .field, .form-group, .application-question, .question',
+  );
   if (group) {
-    const ariaLabel = group.getAttribute('aria-label');
-    if (ariaLabel?.trim()) return cleanText(ariaLabel);
-    const label = group.querySelector('label:not(:has(input[type="radio"])), .label, .field-label, p');
-    if (label?.textContent?.trim()) return cleanText(label.textContent);
+    const q = resolveGroupQuestionFromContainer(group, 'input[type="radio"]', root);
+    if (q) return q;
   }
   return resolveFieldLabel(firstRadio, root);
 }

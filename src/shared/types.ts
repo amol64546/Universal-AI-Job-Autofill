@@ -159,6 +159,7 @@ export interface FieldMapping {
   sourceFields?: string[];
   accepted: boolean;
   skipped: boolean;
+  userEdited?: boolean;
 }
 
 export interface JobDescription {

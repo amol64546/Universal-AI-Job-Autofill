@@ -222,16 +222,21 @@ export const ReviewPage: React.FC<ReviewPageProps> = ({
                       suggestedValue: e.target.value,
                       accepted: Boolean(e.target.value.trim()),
                       skipped: false,
+                      userEdited: true,
                     })
                   }
                   className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs focus:border-brand-500 focus:outline-none"
                 >
                   <option value="">Select an option...</option>
-                  {field.options.map((opt, idx) => (
-                    <option key={`${opt.value}-${idx}`} value={opt.value || opt.label}>
-                      {opt.label || opt.value}
-                    </option>
-                  ))}
+                  {field.options.map((opt, idx) => {
+                    const optVal =
+                      opt.value && opt.value !== 'on' ? opt.value : opt.label || opt.value;
+                    return (
+                      <option key={`${optVal}-${idx}`} value={optVal}>
+                        {opt.label || opt.value}
+                      </option>
+                    );
+                  })}
                 </select>
               ) : field.type === 'checkbox' ? (
                 <select
@@ -241,6 +246,7 @@ export const ReviewPage: React.FC<ReviewPageProps> = ({
                       suggestedValue: e.target.value,
                       accepted: Boolean(e.target.value.trim()),
                       skipped: false,
+                      userEdited: true,
                     })
                   }
                   className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs focus:border-brand-500 focus:outline-none"
@@ -258,6 +264,7 @@ export const ReviewPage: React.FC<ReviewPageProps> = ({
                       suggestedValue: e.target.value,
                       accepted: Boolean(e.target.value.trim()),
                       skipped: false,
+                      userEdited: true,
                     })
                   }
                   placeholder={field.currentValue ? `Current: ${field.currentValue}` : 'Suggested value...'}
