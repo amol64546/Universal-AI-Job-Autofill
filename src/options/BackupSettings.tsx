@@ -102,14 +102,14 @@ export const BackupSettings: React.FC<BackupSettingsProps> = ({ onRestored }) =>
             className="mt-0.5 rounded border-slate-300 text-brand-600"
           />
           <span className="text-xs text-slate-700">
-            Include Gemini API key in backup file (leave unchecked if sharing or storing in cloud sync)
+            Include all provider API keys in backup file (leave unchecked if sharing or storing in cloud sync)
           </span>
         </label>
 
         {includeApiKey && (
           <div className="flex items-start gap-2 rounded-md bg-amber-50 border border-amber-200 p-2 text-[11px] text-amber-800">
             <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>Your Gemini API key will be stored in plaintext inside the downloaded JSON file.</span>
+            <span>All saved API keys will be stored in plaintext inside the downloaded JSON file.</span>
           </div>
         )}
 

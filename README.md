@@ -60,8 +60,8 @@ A production-quality, privacy-first Chrome Extension (Manifest V3) built with **
 - **Schema Validation**: All AI JSON responses are validated with `zod` before use.
 
 ### 6. Learned Q&A Memory
-- Automatically saves custom and unknown question answers you fill via the **Review** tab (toggleable) **and** values you enter directly into unknown/custom fields on the webpage (`input`, `change`, `focusout`, or `submit`) into `chrome.storage.local`.
-- Reuses saved answers on future applications using exact normalized matching (`95%` confidence) and token-overlap similarity (`≥ 0.72` Jaccard).
+- On Home after scanning, opt in to saving manual edits to custom questions on the current page. Navigation or rescanning ends this permission. Review has a separate opt-in for answers successfully filled by the extension.
+- Exact normalized matches can autofill. Similar questions require confirmation. C, C++ and C# remain distinct.
 - Search, edit, delete, or clear saved Q&As in the **Q&As** / **Saved Q&As** tab.
 
 ### 7. Review Before Filling & Multi-Step Support

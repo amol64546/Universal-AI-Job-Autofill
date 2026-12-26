@@ -226,6 +226,7 @@ export interface FillReport {
 
 export type ExtensionMessage =
   | { type: 'SCAN_FORM' }
+  | { type: 'PAGE_LEARNING'; url: string; enabled?: boolean }
   | { type: 'FILL_FIELDS'; payload: { instructions: FillInstruction[] } }
   | { type: 'CLEAR_FILLED_FIELDS' }
   | { type: 'HIGHLIGHT_FIELD'; payload: { fieldId: string } }

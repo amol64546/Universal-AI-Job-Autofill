@@ -15,7 +15,7 @@ import {
 } from './resume-storage';
 import { getAISettings, saveAISettings } from './settings-storage';
 import { getApplicationHistory } from './history-storage';
-import { getLearnedQAs } from './qa-memory-storage';
+import { getLearnedQAs, normalizeQuestion } from './qa-memory-storage';
 import { setStorageValue } from './storage-adapter';
 
 const EducationEntrySchema = z.object({
@@ -183,6 +183,7 @@ export async function restoreAllData(
   }
 
   const bundle = parsed.data;
+  for (const qa of bundle.learnedQAs) qa.normalizedQuestion = normalizeQuestion(qa.question);
   const currentSettings = await getAISettings();
   const nextGeminiKey = bundle.settings.geminiApiKey.trim() || currentSettings.geminiApiKey;
   const nextOpenaiKey = bundle.settings.openaiApiKey.trim() || currentSettings.openaiApiKey;

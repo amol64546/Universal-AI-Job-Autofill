@@ -1,12 +1,4 @@
-import * as pdfjsLib from 'pdfjs-dist';
-import mammoth from 'mammoth';
 import { CandidateProfile } from '../shared/types';
-
-function configurePdfWorker() {
-  if (typeof chrome !== 'undefined' && chrome.runtime?.getURL) {
-    pdfjsLib.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL('assets/pdf.worker.min.mjs');
-  }
-}
 
 export async function fileToBase64(file: File): Promise<{ base64: string; mimeType: string }> {
   const MAX_BYTES = 4 * 1024 * 1024; // 4 MB cap for chrome.storage.local
@@ -34,7 +26,8 @@ export async function extractTextFromFile(file: File): Promise<{ text: string; f
   const lower = file.name.toLowerCase();
 
   if (lower.endsWith('.pdf')) {
-    configurePdfWorker();
+    const pdfjsLib = await import('pdfjs-dist');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL('assets/pdf.worker.min.mjs');
     const buffer = await file.arrayBuffer();
     const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
     const pages: string[] = [];
@@ -51,6 +44,7 @@ export async function extractTextFromFile(file: File): Promise<{ text: string; f
 
   if (lower.endsWith('.docx')) {
     const buffer = await file.arrayBuffer();
+    const { default: mammoth } = await import('mammoth');
     const result = await mammoth.extractRawText({ arrayBuffer: buffer });
     return { text: result.value.trim(), fileType: 'docx' };
   }

@@ -65,13 +65,18 @@ export interface PageQALearner {
  */
 export function createPageQALearner(
   doc: Document = document,
-  options: { debounceMs?: number } = {},
+  options: { debounceMs?: number; acceptEvent?: (event: Event) => boolean } = {},
 ): PageQALearner {
   const debounceMs = options.debounceMs ?? 300;
   const dirtyElements = new Set<HTMLElement>();
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let saveQueue: Promise<void> = Promise.resolve();
   let started = false;
+  let generation = 0;
+  let url = '';
+  let allowed: Set<HTMLElement>;
+  const acceptEvent = options.acceptEvent ?? ((event: Event) => event.isTrusted);
+  const active = () => started && doc.URL === url;
 
   const clearTimer = () => {
     if (debounceTimer !== null) {
@@ -89,9 +94,10 @@ export function createPageQALearner(
   };
 
   const handleInputOrChange = (event: Event) => {
-    if (isExtensionFilling()) return;
+    if (!active() || !acceptEvent(event) || isExtensionFilling()) return;
     const control = resolveTrackedControl(event.target);
-    if (!control) return;
+    if (!control || !allowed.has(control)) return;
+    if (control.matches('[autocomplete*="cc-"], [autocomplete*="password"], [autocomplete="one-time-code"]')) return;
 
     dirtyElements.add(control);
     if (event.type === 'change') {
@@ -100,7 +106,7 @@ export function createPageQALearner(
   };
 
   const handleFocusOut = (event: Event) => {
-    if (isExtensionFilling()) return;
+    if (!active() || !acceptEvent(event) || isExtensionFilling()) return;
     const control = resolveTrackedControl(event.target);
     if (control?.getAttribute('contenteditable') === 'true' && dirtyElements.has(control)) {
       scheduleFlush();
@@ -108,16 +114,13 @@ export function createPageQALearner(
   };
 
   const handleSubmit = (event: Event) => {
-    if (isExtensionFilling()) return;
-    const active = resolveTrackedControl(doc.activeElement);
-    if (active && (!(event.target instanceof HTMLFormElement) || event.target.contains(active))) {
-      dirtyElements.add(active);
-    }
+    if (!active() || !acceptEvent(event) || isExtensionFilling()) return;
     clearTimer();
     void flush();
   };
 
-  const processDirtyElements = async (targets: HTMLElement[]) => {
+  const processDirtyElements = async (targets: HTMLElement[], session: number) => {
+    if (!active() || session !== generation) return;
     const fields = scanDocumentForms(doc);
     const matchedById = new Map<string, NormalizedField>();
 
@@ -163,18 +166,19 @@ export function createPageQALearner(
       })
       .filter((item): item is { question: string; answer: string } => item !== null);
 
-    if (qaItems.length > 0) {
+    if (active() && session === generation && qaItems.length > 0) {
       await saveMultipleLearnedQAs(qaItems);
     }
   };
 
   const flush = (): Promise<void> => {
     if (dirtyElements.size === 0) return saveQueue;
+    const session = generation;
     const targets = Array.from(dirtyElements);
     dirtyElements.clear();
 
     saveQueue = saveQueue
-      .then(() => processDirtyElements(targets))
+      .then(() => processDirtyElements(targets, session))
       .catch(() => {
         // Ignore storage errors during passive page capture
       });
@@ -185,6 +189,10 @@ export function createPageQALearner(
   const start = () => {
     if (started) return;
     started = true;
+    url = doc.URL;
+    allowed = new Set(doc.querySelectorAll<HTMLElement>(
+      'input, textarea, select, [contenteditable="true"], [role="radio"]',
+    ));
     doc.addEventListener('input', handleInputOrChange, true);
     doc.addEventListener('change', handleInputOrChange, true);
     doc.addEventListener('focusout', handleFocusOut, true);
@@ -194,6 +202,8 @@ export function createPageQALearner(
   const stop = () => {
     if (!started) return;
     started = false;
+    generation++;
+    allowed.clear();
     clearTimer();
     doc.removeEventListener('input', handleInputOrChange, true);
     doc.removeEventListener('change', handleInputOrChange, true);

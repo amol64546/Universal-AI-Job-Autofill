@@ -11,7 +11,7 @@ const STOP_WORDS = new Set([
 export function normalizeQuestion(question: string): string {
   return question
     .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/[^\p{L}\p{N}+#\s]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -25,7 +25,8 @@ function tokenize(normalized: string): Set<string> {
 }
 
 export async function getLearnedQAs(): Promise<LearnedQAEntry[]> {
-  return getStorageValue<LearnedQAEntry[]>(STORAGE_KEYS.QA_MEMORY, []);
+  const entries = await getStorageValue<LearnedQAEntry[]>(STORAGE_KEYS.QA_MEMORY, []);
+  return entries.map(e => ({ ...e, normalizedQuestion: normalizeQuestion(e.question) }));
 }
 
 export async function saveMultipleLearnedQAs(
@@ -106,23 +107,27 @@ export async function clearLearnedQAs(): Promise<void> {
 export function findBestLearnedQAMatch(
   questionText: string,
   entries: LearnedQAEntry[],
-): { entry: LearnedQAEntry; confidence: number } | null {
+): { entry: LearnedQAEntry; confidence: number; exact: boolean } | null {
   const norm = normalizeQuestion(questionText);
   if (!norm || entries.length === 0) return null;
 
   // 1. Exact normalized match
-  const exact = entries.find((e) => e.normalizedQuestion === norm);
+  const exact = entries.find((e) => normalizeQuestion(e.question) === norm);
   if (exact) {
-    return { entry: exact, confidence: 0.95 };
+    return { entry: exact, confidence: 0.95, exact: true };
   }
 
   // 2. High Jaccard similarity on meaningful tokens
+  const languages = (text: string) =>
+    text.split(' ').filter(t => /[+#]/.test(t) || t === 'c').sort().join(' ');
   const qTokens = tokenize(norm);
   if (qTokens.size < 2) return null;
 
-  let best: { entry: LearnedQAEntry; confidence: number } | null = null;
+  let best: { entry: LearnedQAEntry; confidence: number; exact: boolean } | null = null;
   for (const entry of entries) {
-    const eTokens = tokenize(entry.normalizedQuestion);
+    const candidate = normalizeQuestion(entry.question);
+    if (languages(candidate) !== languages(norm)) continue;
+    const eTokens = tokenize(candidate);
     if (eTokens.size < 2) continue;
 
     let intersection = 0;
@@ -135,7 +140,7 @@ export function findBestLearnedQAMatch(
     if (jaccard >= 0.72) {
       const confidence = Math.min(0.9, Number((0.75 + jaccard * 0.15).toFixed(2)));
       if (!best || confidence > best.confidence) {
-        best = { entry, confidence };
+        best = { entry, confidence, exact: false };
       }
     }
   }

@@ -3,7 +3,7 @@ import { EMPTY_PROFILE } from '../../src/shared/constants';
 import { CandidateProfile } from '../../src/shared/types';
 import { scanDocumentForms } from '../../src/content/dom-scanner';
 import { mapAllFieldsDeterministically } from '../../src/content/field-mapper';
-import { executeFillInstructions } from '../../src/content/form-filler';
+import { clearExtensionFilledFields, executeFillInstructions } from '../../src/content/form-filler';
 import { FormMutationObserver } from '../../src/content/mutation-observer';
 import {
   GREENHOUSE_FIXTURE_HTML,
@@ -297,4 +297,23 @@ describe('Form Scan & Fill Integration', () => {
       (document.querySelector('input[name="license"][value="No"]') as HTMLInputElement).checked,
     ).toBe(true);
   });
+});
+
+it('restores prior values but preserves manual corrections across refill and clear', async () => {
+  document.body.innerHTML = '<input id="a" value="original"><input id="b">';
+  const fields = scanDocumentForms(document);
+  const inputs = document.querySelectorAll('input');
+  const fill = (overwriteExisting: boolean) => executeFillInstructions(
+    fields.map(({ fieldId }) => ({ fieldId, value: 'Ada', overwriteExisting })),
+  );
+  expect((await fill(true)).filledCount).toBe(2);
+  inputs[1].value = 'Correction';
+  await fill(false);
+  expect(clearExtensionFilledFields()).toBe(1);
+  expect(inputs[0].value).toBe('original');
+  expect(inputs[1].value).toBe('Correction');
+  await fill(true);
+  inputs[0].value = 'Changed';
+  clearExtensionFilledFields();
+  expect(inputs[0].value).toBe('Changed');
 });

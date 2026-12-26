@@ -74,6 +74,25 @@ describe('Learned Q&A Memory', () => {
     expect(mapping.profileKey).toBe('LEARNED_QA');
     expect(mapping.suggestedValue).toBe('4 years');
     expect(mapping.accepted).toBe(true);
+    const similar = mapFieldDeterministically({
+      ...customField, label: 'How many years experience with TypeScript do you have?',
+    }, EMPTY_PROFILE, 0.5, entries);
+    expect(similar.source).toBe('learned');
+    expect(similar.accepted).toBe(false);
+    expect(similar.requiresUserConfirmation).toBe(true);
+  });
+
+  it('separates C, C++ and C# even for legacy keys and long questions', async () => {
+    const question = (lang: string) => 'Describe your recent professional projects using ' + lang;
+    const entries = await saveMultipleLearnedQAs(['C', 'C++', 'C#'].map(answer => ({
+      question: question(answer), answer,
+    })));
+    expect(entries).toHaveLength(3);
+    for (const entry of entries) {
+      entry.normalizedQuestion = question('c').toLowerCase();
+      expect(findBestLearnedQAMatch(entry.question, entries)?.entry.answer).toBe(entry.answer);
+      expect(findBestLearnedQAMatch(entry.question, entries.filter(e => e !== entry))).toBeNull();
+    }
   });
 
   it('includes learned Q&As in backup export and restore', async () => {

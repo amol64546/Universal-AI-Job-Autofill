@@ -236,8 +236,8 @@ export function mapFieldDeterministically(
         confidence: learned.confidence,
         source: 'learned',
         reason: `Matched previously saved answer for "${learned.entry.question}"`,
-        requiresUserConfirmation: learned.confidence < threshold,
-        accepted: learned.confidence >= threshold,
+        requiresUserConfirmation: !learned.exact || learned.confidence < threshold,
+        accepted: learned.exact && learned.confidence >= threshold,
         skipped: false,
       };
     }
@@ -348,8 +348,8 @@ export function mapFieldDeterministically(
       confidence: learned.confidence,
       source: 'learned',
       reason: `Matched previously saved answer for "${learned.entry.question}"`,
-      requiresUserConfirmation: learned.confidence < threshold,
-      accepted: learned.confidence >= threshold,
+      requiresUserConfirmation: !learned.exact || learned.confidence < threshold,
+      accepted: learned.exact && learned.confidence >= threshold,
       skipped: false,
     };
   }

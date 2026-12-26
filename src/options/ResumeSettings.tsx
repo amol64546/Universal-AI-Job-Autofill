@@ -115,7 +115,7 @@ export const ResumeSettings: React.FC<ResumeSettingsProps> = ({ onResumeChanged 
       const next = await saveResume(updatedRecord);
       setResumes(next);
       setSelectedResume(updatedRecord);
-      setMessage('Gemini extracted structured profile fields from your resume.');
+      setMessage('AI extracted structured profile fields from your resume.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'AI resume parsing failed.');
     } finally {
@@ -149,7 +149,7 @@ export const ResumeSettings: React.FC<ResumeSettingsProps> = ({ onResumeChanged 
       <div className="bg-white p-3 rounded-lg border border-slate-200 space-y-2.5">
         <h2 className="text-sm font-semibold text-slate-800">Resume Manager</h2>
         <p className="text-xs text-slate-500">
-          Upload PDF or DOCX resumes for different job categories. All parsing runs locally in your browser.
+          Upload PDF, DOCX or TXT resumes for different job categories. All parsing runs locally in your browser.
         </p>
 
         <div className="flex flex-wrap items-end gap-2">
@@ -165,7 +165,7 @@ export const ResumeSettings: React.FC<ResumeSettingsProps> = ({ onResumeChanged 
           </div>
           <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-700">
             <Upload className="w-3.5 h-3.5" />
-            {busy ? 'Processing...' : 'Upload PDF / DOCX'}
+            {busy ? 'Processing...' : 'Upload PDF / DOCX / TXT'}
             <input
               type="file"
               accept=".pdf,.docx,.txt"

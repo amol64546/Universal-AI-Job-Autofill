@@ -24,7 +24,7 @@ import {
   ResumeRecord,
   ScanResult,
 } from '../shared/types';
-import { DEFAULT_AI_SETTINGS, EMPTY_PROFILE, PROFILE_KEY_LABELS } from '../shared/constants';
+import { AI_PROVIDER_LABELS, DEFAULT_AI_SETTINGS, EMPTY_PROFILE, PROFILE_KEY_LABELS } from '../shared/constants';
 import { getCandidateProfile } from '../storage/profile-storage';
 import { getActiveResume } from '../storage/resume-storage';
 import { getAISettings } from '../storage/settings-storage';
@@ -55,7 +55,8 @@ export const App: React.FC = () => {
   const [activeResume, setActiveResume] = useState<ResumeRecord | null>(null);
   const [history, setHistory] = useState<ApplicationHistoryEntry[]>([]);
   const [learnedQAs, setLearnedQAs] = useState<LearnedQAEntry[]>([]);
-  const [learnFromFill, setLearnFromFill] = useState(true);
+  const [pageLearning, setPageLearning] = useState(false);
+  const [learnFromFill, setLearnFromFill] = useState(false);
   const [activeTabId, setActiveTabId] = useState<number | null>(null);
   const [activeTabUrl, setActiveTabUrl] = useState<string>('');
   const [hydrated, setHydrated] = useState(false);
@@ -87,6 +88,10 @@ export const App: React.FC = () => {
       const cached = await getPopupSession(activeTab.id);
       if (cached && cached.url === activeTab.url && cached.scanResult) {
         setScanResult(cached.scanResult);
+        const status = await chrome.tabs.sendMessage(activeTab.id, {
+          type: 'PAGE_LEARNING', url: activeTab.url,
+        }).catch(() => null);
+        setPageLearning(status?.data === true);
         setMappings(cached.mappings);
         setJobDescription(cached.jobDescription);
         setTab((cached.activeTab as PopupTab) || 'dashboard');
@@ -118,6 +123,8 @@ export const App: React.FC = () => {
     setBanner(null);
     try {
       const result = await sendToActiveTab<ScanResult>({ type: 'SCAN_FORM' });
+      setPageLearning(false);
+      setLearnFromFill(false);
       setScanResult(result);
       const initialMappings = mapAllFieldsDeterministically(
         result.fields,
@@ -154,7 +161,7 @@ export const App: React.FC = () => {
         payload: { rawText: scanResult.jobDescriptionText, url: scanResult.url },
       });
       setJobDescription(jd);
-      setBanner({ type: 'success', text: 'Job description analyzed with Gemini.' });
+      setBanner({ type: 'success', text: 'Job description analyzed successfully.' });
     } catch (err) {
       setBanner({
         type: 'error',
@@ -217,6 +224,7 @@ export const App: React.FC = () => {
         const qaItems = selectedMappings
           .filter(
             (m) =>
+              report.results.some(r => r.fieldId === m.fieldId && r.success && !r.skipped) &&
               m.accepted &&
               !m.skipped &&
               m.suggestedValue.trim() &&
@@ -258,7 +266,7 @@ export const App: React.FC = () => {
 
   const handleAutofillHighConfidence = async () => {
     const highConfidence = mappings.map((m) =>
-      m.confidence >= settings.autoFillHighConfidenceThreshold && m.suggestedValue.trim()
+      !m.skipped && !m.requiresUserConfirmation && m.confidence >= settings.autoFillHighConfidenceThreshold && m.suggestedValue.trim()
         ? { ...m, accepted: true, skipped: false }
         : m,
     );
@@ -290,7 +298,7 @@ export const App: React.FC = () => {
   const handleAcceptAllHighConfidence = () => {
     setMappings((prev) =>
       prev.map((m) =>
-        m.confidence >= settings.autoFillHighConfidenceThreshold && m.suggestedValue.trim()
+        !m.skipped && !m.requiresUserConfirmation && m.confidence >= settings.autoFillHighConfidenceThreshold && m.suggestedValue.trim()
           ? { ...m, accepted: true, skipped: false }
           : m,
       ),
@@ -440,7 +448,7 @@ export const App: React.FC = () => {
           </div>
           <div>
             <h1 className="text-xs font-bold text-slate-900 leading-tight">Universal Job Autofill</h1>
-            <p className="text-[10px] text-slate-500 leading-tight">Local-first • Gemini Powered</p>
+            <p className="text-[10px] text-slate-500 leading-tight">Local-first • {AI_PROVIDER_LABELS[settings.provider]}</p>
           </div>
         </div>
         <button
@@ -485,6 +493,19 @@ export const App: React.FC = () => {
 
       {/* Main Content */}
       <main className="flex-1 overflow-y-auto p-3">
+        {tab === 'dashboard' && scanResult && (
+          <label className="flex gap-2 text-xs mb-3">
+            <input type="checkbox" checked={pageLearning} onChange={async (event) => {
+              const enabled = event.target.checked;
+              const actual = await sendToActiveTab<boolean>({
+                type: 'PAGE_LEARNING', enabled, url: scanResult.url,
+              }).catch(() => null);
+              if (actual !== null) setPageLearning(actual);
+              if (actual !== enabled) setBanner({ type: 'error', text: 'Scan this page again to change learning.' });
+            }} />
+            Save my edits to custom questions on this page until navigation or rescan
+          </label>
+        )}
         {tab === 'dashboard' && (
           <DashboardPage
             profile={profile}

@@ -11,7 +11,7 @@ export interface PopupSessionState {
 }
 
 function sessionKey(tabId: number): string {
-  return `ujaf_popup_session_${tabId}`;
+  return `ujaf_popup_session_v2_${tabId}`;
 }
 
 export async function getPopupSession(tabId: number): Promise<PopupSessionState | null> {

@@ -2,7 +2,58 @@ import { FillFieldResult, FillInstruction, FillReport } from '../shared/types';
 import { escapeCss } from '../utils/dom-utils';
 import { getRegisteredElement, getRegisteredRadioGroup } from './dom-scanner';
 
-const filledByExtensionIds = new Set<string>();
+interface FillSnapshot {
+  unchanged: () => boolean;
+  restore: () => void;
+}
+
+const fills = new Map<HTMLElement, FillSnapshot>();
+
+function snapshot(el: HTMLElement, fieldId: string): FillSnapshot | undefined {
+  if (el instanceof HTMLInputElement && (el.type === 'radio' || el.type === 'checkbox')) {
+    const group = el.type === 'radio' ? getRegisteredRadioGroup(fieldId) ?? [el] : [el];
+    const states = group.map(input => input.checked);
+    return {
+      unchanged: () => group.every((input, i) => input.isConnected && input.checked === states[i]),
+      restore: () => {
+        group.forEach((input, i) => { input.checked = states[i]; });
+        group.forEach(input => dispatchControlEvents(input));
+      },
+    };
+  }
+  if (el instanceof HTMLInputElement && el.type === 'file') {
+    const files = el.files;
+    return {
+      unchanged: () => el.files === files,
+      restore: () => {
+        if (files) el.files = files;
+        else el.value = '';
+        dispatchControlEvents(el);
+      },
+    };
+  }
+  if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) {
+    const value = el.value;
+    return {
+      unchanged: () => el.value === value,
+      restore: () => {
+        setNativeValue(el, value);
+        dispatchControlEvents(el);
+      },
+    };
+  }
+  if (el.isContentEditable || el.getAttribute('contenteditable') === 'true') {
+    const nodes = Array.from(el.childNodes);
+    const html = el.innerHTML;
+    return {
+      unchanged: () => el.innerHTML === html,
+      restore: () => {
+        el.replaceChildren(...nodes);
+        dispatchControlEvents(el);
+      },
+    };
+  }
+}
 let extensionFilling = false;
 
 export function isExtensionFilling(): boolean {
@@ -261,7 +312,23 @@ async function runFillInstructions(instructions: FillInstruction[]): Promise<Fil
     }
 
     const label = el.getAttribute('aria-label') || el.getAttribute('name') || el.id || instruction.fieldId;
-    const allowOverwrite = instruction.overwriteExisting || filledByExtensionIds.has(instruction.fieldId);
+    const previous = fills.get(el);
+    const unchanged = previous?.unchanged();
+    if (previous && !unchanged) {
+      fills.delete(el);
+      if (!instruction.overwriteExisting) {
+        skippedCount++;
+        results.push({ fieldId: instruction.fieldId, label, success: true, skipped: true,
+          reason: 'Preserved manual correction' });
+        continue;
+      }
+    }
+    const allowOverwrite = instruction.overwriteExisting || unchanged;
+    const restore = unchanged && previous ? previous.restore : snapshot(el, instruction.fieldId)?.restore;
+    const remember = () => {
+      const current = snapshot(el, instruction.fieldId);
+      if (current && restore) fills.set(el, { unchanged: current.unchanged, restore });
+    };
 
     if (el instanceof HTMLInputElement && ['submit', 'button', 'reset'].includes(el.type.toLowerCase())) {
       skippedCount++;
@@ -302,7 +369,7 @@ async function runFillInstructions(instructions: FillInstruction[]): Promise<Fil
       const res = fillFileInput(el, instruction.fileData);
       if (res.ok) {
         filledCount++;
-        filledByExtensionIds.add(instruction.fieldId);
+        remember();
       } else {
         failedCount++;
       }
@@ -335,7 +402,7 @@ async function runFillInstructions(instructions: FillInstruction[]): Promise<Fil
       const res = fillRadioGroup(radios, instruction.value);
       if (res.ok) {
         filledCount++;
-        filledByExtensionIds.add(instruction.fieldId);
+        remember();
       } else {
         failedCount++;
       }
@@ -354,7 +421,7 @@ async function runFillInstructions(instructions: FillInstruction[]): Promise<Fil
       const res = fillAriaRadioGroup(el, instruction.value);
       if (res.ok) {
         filledCount++;
-        filledByExtensionIds.add(instruction.fieldId);
+        remember();
       } else {
         failedCount++;
       }
@@ -385,7 +452,7 @@ async function runFillInstructions(instructions: FillInstruction[]): Promise<Fil
       const res = fillCheckbox(el, instruction.value);
       if (res.ok) {
         filledCount++;
-        filledByExtensionIds.add(instruction.fieldId);
+        remember();
       } else {
         failedCount++;
       }
@@ -415,7 +482,7 @@ async function runFillInstructions(instructions: FillInstruction[]): Promise<Fil
       const res = fillSelectElement(el, instruction.value);
       if (res.ok) {
         filledCount++;
-        filledByExtensionIds.add(instruction.fieldId);
+        remember();
       } else {
         failedCount++;
       }
@@ -434,7 +501,7 @@ async function runFillInstructions(instructions: FillInstruction[]): Promise<Fil
       const res = await fillCustomDropdown(el, instruction.value);
       if (res.ok) {
         filledCount++;
-        filledByExtensionIds.add(instruction.fieldId);
+        remember();
       } else {
         failedCount++;
       }
@@ -465,7 +532,7 @@ async function runFillInstructions(instructions: FillInstruction[]): Promise<Fil
       el.textContent = instruction.value;
       dispatchControlEvents(el);
       filledCount++;
-      filledByExtensionIds.add(instruction.fieldId);
+      remember();
       results.push({
         fieldId: instruction.fieldId,
         label,
@@ -505,7 +572,7 @@ async function runFillInstructions(instructions: FillInstruction[]): Promise<Fil
       const verified = el.value === valueToSet;
       if (verified) {
         filledCount++;
-        filledByExtensionIds.add(instruction.fieldId);
+        remember();
       } else {
         failedCount++;
       }
@@ -543,40 +610,12 @@ export function clearExtensionFilledFields(): number {
   extensionFilling = true;
   try {
     let cleared = 0;
-  for (const fieldId of filledByExtensionIds) {
-    const el = getRegisteredElement(fieldId);
-    if (!el || !el.isConnected) continue;
-
-    if (el instanceof HTMLInputElement && el.type.toLowerCase() === 'radio') {
-      const radios = getRegisteredRadioGroup(fieldId) ?? [el];
-      for (const r of radios) {
-        r.checked = false;
-        dispatchControlEvents(r);
-      }
-      cleared++;
-    } else if (el instanceof HTMLInputElement && el.type.toLowerCase() === 'checkbox') {
-      el.checked = false;
-      dispatchControlEvents(el);
-      cleared++;
-    } else if (el instanceof HTMLInputElement && el.type.toLowerCase() === 'file') {
-      el.value = '';
-      dispatchControlEvents(el);
-      cleared++;
-    } else if (
-      el instanceof HTMLInputElement ||
-      el instanceof HTMLTextAreaElement ||
-      el instanceof HTMLSelectElement
-    ) {
-      setNativeValue(el, '');
-      dispatchControlEvents(el);
-      cleared++;
-    } else if (el.getAttribute('contenteditable') === 'true') {
-      el.textContent = '';
-      dispatchControlEvents(el);
+    for (const [el, fill] of fills) {
+      if (!el.isConnected || !fill.unchanged()) continue;
+      fill.restore();
       cleared++;
     }
-  }
-    filledByExtensionIds.clear();
+    fills.clear();
     return cleared;
   } finally {
     extensionFilling = false;

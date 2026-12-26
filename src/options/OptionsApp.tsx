@@ -17,7 +17,7 @@ export const OptionsApp: React.FC = () => {
         <div className="max-w-4xl mx-auto flex items-center justify-between">
           <div>
             <h1 className="text-lg font-bold text-slate-900">Universal AI Job Autofill — Settings</h1>
-            <p className="text-xs text-slate-500">Manage your local candidate profile, resumes, and Google Gemini API configuration.</p>
+            <p className="text-xs text-slate-500">Manage your local candidate profile, resumes, and AI provider configuration.</p>
           </div>
           <nav className="flex gap-2">
             <button

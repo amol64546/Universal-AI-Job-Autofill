@@ -18,8 +18,25 @@ describe('Page Q&A Learner', () => {
   beforeEach(async () => {
     await clearLearnedQAs();
     document.body.innerHTML = '';
-    learner = createPageQALearner(document, { debounceMs: 10 });
+    learner = createPageQALearner(document, { debounceMs: 10, acceptEvent: () => true });
+
+  });
+
+  it('ignores scripted changes by default and drops pending edits on opt-out', async () => {
+    document.body.innerHTML = '<label>Private notes<textarea></textarea></label>';
+    const input = document.querySelector('textarea')!;
+    makeVisible(input);
+    const normal = createPageQALearner(document);
+    normal.start();
+    input.value = 'private';
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    await normal.flush();
+    normal.stop();
     learner.start();
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    learner.stop();
+    await learner.flush();
+    expect(await getLearnedQAs()).toHaveLength(0);
   });
 
   afterEach(() => {
@@ -43,6 +60,7 @@ describe('Page Q&A Learner', () => {
         </div>
       </form>
     `;
+    learner.start();
 
     const fname = document.getElementById('fname') as HTMLInputElement;
     const shirt = document.getElementById('shirt') as HTMLInputElement;
@@ -89,6 +107,7 @@ describe('Page Q&A Learner', () => {
         </fieldset>
       </form>
     `;
+    learner.start();
 
     const radios = Array.from(document.querySelectorAll<HTMLInputElement>('input[type="radio"]'));
     radios.forEach(makeVisible);
@@ -113,6 +132,7 @@ describe('Page Q&A Learner', () => {
         <button type="submit">Submit</button>
       </form>
     `;
+    learner.start();
 
     const form = document.getElementById('app-form') as HTMLFormElement;
     const clearance = document.getElementById('clearance') as HTMLInputElement;
@@ -137,6 +157,7 @@ describe('Page Q&A Learner', () => {
         <input id="hobby" name="weekend_activity" type="text" />
       </form>
     `;
+    learner.start();
 
     const hobby = document.getElementById('hobby') as HTMLInputElement;
     makeVisible(hobby);

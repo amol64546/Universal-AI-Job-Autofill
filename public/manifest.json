@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Universal AI Job Autofill",
   "version": "1.0.0",
-  "description": "AI-powered universal job application autofill across ATS portals and career sites using your local profile, resume, and Google Gemini.",
+  "description": "AI-powered universal job application autofill across ATS portals and career sites using your local profile, resume, and optional AI providers.",
   "permissions": [
     "storage",
     "activeTab",

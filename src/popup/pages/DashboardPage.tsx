@@ -1,3 +1,4 @@
+import { AI_PROVIDER_LABELS } from '../../shared/constants';
 import React from 'react';
 import {
   Search,
@@ -71,7 +72,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         />
         <StatusCard
           icon={<Wifi className={`w-3.5 h-3.5 ${hasApiKey ? 'text-emerald-600' : 'text-amber-500'}`} />}
-          label="Gemini AI"
+          label={AI_PROVIDER_LABELS[settings.provider]}
           value={hasApiKey ? settings.model : 'API Key Missing'}
         />
         <StatusCard
@@ -99,7 +100,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         <div className="flex items-start gap-2 rounded-md bg-amber-50 border border-amber-200 p-2.5 text-xs text-amber-800">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>
-            Add your Google Gemini API key in <strong>AI Settings</strong> to enable AI field mapping, JD analysis, and custom question answering.
+            Add your {AI_PROVIDER_LABELS[settings.provider]} API key in <strong>AI Settings</strong> to enable AI field mapping, JD analysis, and custom question answering.
           </span>
         </div>
       )}
